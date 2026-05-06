@@ -1094,6 +1094,18 @@ func (ss *ServerSession) NotifyProgress(ctx context.Context, params *ProgressNot
 	return handleNotify(ctx, notificationProgress, newServerRequest(ss, orZero[Params](params)))
 }
 
+// Notify sends an arbitrary JSON-RPC notification to the client associated
+// with this session. The method should follow the "notifications/..." naming
+// convention; params is marshaled as the notification's params payload.
+//
+// This bypasses the SDK's typed notification registry and is intended for
+// non-spec, experimental notifications such as Anthropic's
+// "notifications/claude/channel". Sending standard notifications via the
+// typed helpers (e.g. NotifyProgress, Log) is preferred when available.
+func (ss *ServerSession) Notify(ctx context.Context, method string, params any) error {
+	return ss.conn.Notify(ctx, method, params)
+}
+
 func newServerRequest[P Params](ss *ServerSession, params P) *ServerRequest[P] {
 	return &ServerRequest[P]{Session: ss, Params: params}
 }
