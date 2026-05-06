@@ -154,6 +154,12 @@ type ClientOptions struct {
 	ResourceUpdatedHandler      func(context.Context, *ResourceUpdatedNotificationRequest)
 	LoggingMessageHandler       func(context.Context, *LoggingMessageRequest)
 	ProgressNotificationHandler func(context.Context, *ProgressNotificationClientRequest)
+	// NotificationFallback, if non-nil, is invoked for any incoming notification
+	// whose method is not in the SDK's typed table. This allows clients to
+	// observe non-spec notifications (e.g. Anthropic's experimental
+	// "notifications/claude/channel") without forking the SDK further.
+	// params is the raw JSON-encoded notification params payload.
+	NotificationFallback func(ctx context.Context, method string, params []byte)
 	// If non-zero, defines an interval for regular "ping" requests.
 	// If the peer fails to respond to pings originating from the keepalive check,
 	// the session is automatically closed.
@@ -928,7 +934,14 @@ func (cs *ClientSession) handle(ctx context.Context, req *jsonrpc.Request) (any,
 	if req.IsCall() {
 		jsonrpc2.Async(ctx)
 	}
-	return handleReceive(ctx, cs, req)
+	res, err := handleReceive(ctx, cs, req)
+	if err != nil && !req.IsCall() && errors.Is(err, jsonrpc2.ErrNotHandled) {
+		if h := cs.client.opts.NotificationFallback; h != nil {
+			h(ctx, req.Method, req.Params)
+			return nil, nil
+		}
+	}
+	return res, err
 }
 
 func (cs *ClientSession) sendingMethodHandler() MethodHandler {
